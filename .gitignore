@@ -1,0 +1,56 @@
+**/*.egg-info/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+**/*.pb
+
+**/.idea/
+**/.vscode/
+!.vscode
+
+**/runs/*
+**/logs/*
+**/remote_logs/*
+**/epyc_logs/*
+**/recordings/*
+**/output/*
+**/outputs/*
+**/videos/*
+**/wandb/*
+
+**/datasets/
+
+# Environment variables
+.env
+.env.*
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.bak
+*.backup
+*~
+
+# Temporary files
+*.tmp
+*.temp
+
+# Isaac Sim specific
+**/isaac_sim_cache/
+**/sim_cache/
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/

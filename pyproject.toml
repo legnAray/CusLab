@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "CusLab"
+version = "0.1.0"
+description = "Robotics simulation framework for legged robots based on Isaac Lab"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "BSD-3-Clause"}
+authors = [
+    {name = "Ray", email = "li2547@foxmail.com"}
+]
+keywords = ["robotics", "simulation", "reinforcement-learning", "isaac-lab"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: BSD License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Physics",
+]
+
+dependencies = [
+    "torch>=1.13.0",
+    "numpy",
+    "zmq",
+    "hydra-core",
+    "omegaconf",
+    "rich",
+    "tqdm",
+    "prettytable",
+    "noise",
+    "cusrl",
+]
+
+[project.optional-dependencies]
+dev = [
+    "black>=23.0.0",
+    "isort>=5.12.0",
+    "pre-commit>=3.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/legnAray/CusLab"
+Repository = "https://github.com/legnAray/CusLab"
+"Bug Tracker" = "https://github.com/legnAray/CusLab/issues"
+
+[project.scripts]
+ray-lab-list-envs = "CusLab.scripts.list_envs:main"
+
+[tool.setuptools.packages.find]
+include = ["CusLab*"]
+
+[tool.setuptools.package-data]
+CusLab = ["**/*.yaml", "**/*.yml", "**/*.json"]
+
+[tool.black]
+line-length = 120
+target-version = ['py310']
+include = '\.pyi?$'
+
+[tool.isort]
+profile = "black"
+filter_files = true
+line_length = 120
+multi_line_output = 3
