@@ -236,7 +236,7 @@ class B2BaseEnv(UnifiedVecEnv):
         self.clip_obs = self.normalization_cfg.clip_observations
 
         self.action_scale_dfs = torch.tensor(self.robot_cfg.action_scale, device=self.device, dtype=torch.float32)
-        self.action_scale_bfs = self.action_scale_dfs[self.bfs_to_dfs_map]
+        self.action_scale_bfs = self.action_scale_dfs[self.dfs_to_bfs_map]
         self.action_buffer = DelayBuffer(
             self.domain_rand_cfg.action_delay.params["max_delay"],
             self.num_envs,
