@@ -28,6 +28,7 @@ optional arguments:
   --joint-target-type       The type of control to use for the joint drive. (default: "position")
 
 """
+
 from sympy import false
 
 """Launch Isaac Sim Simulator first."""
@@ -76,6 +77,12 @@ parser.add_argument(
     action="store_true",
     default=False,
     help="Enable self collision detection.",
+)
+parser.add_argument(
+    "--replace-cylinders-with-capsules",
+    action="store_true",
+    default=False,
+    help="Replace cylinder shapes with capsule shapes.",
 )
 
 # append AppLauncher cli args
@@ -128,6 +135,7 @@ def main():
             target_type=args_cli.joint_target_type,
         ),
         self_collision=args_cli.self_collision,
+        replace_cylinders_with_capsules=args_cli.replace_cylinders_with_capsules,
     )
 
     # Print info

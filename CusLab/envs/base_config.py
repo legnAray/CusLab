@@ -13,11 +13,10 @@ from isaaclab.utils import configclass
 from isaaclab.utils.assets import ISAAC_NUCLEUS_DIR, ISAACLAB_NUCLEUS_DIR
 
 import CusLab.mdp as mdp
+from CusLab.terrains import HeightMapTerrainImporter
 from CusLab.utils.ray_caster import MyRayCasterCfg
 
-
-@configclass
-class RewardCfg:
+if TYPE_CHECKING:
     pass
 
 
@@ -34,6 +33,49 @@ class HeightScannerCfg:
 
 
 @configclass
+class TerrainHeightMapCfg:
+
+    enable_terrain_heightmap: bool = False
+    """Whether to enable height map scanning and computation. If False, no height map is built."""
+    global_resolution: float = 0.02
+    """Resolution for height map sampling in meters."""
+    z_margin: float = 2.0
+    """Vertical margin for raycasting."""
+    compute_blurred: bool = False
+    """Whether to compute blurred version of height map. Only effective when enable_height_scan=True."""
+    blur_kernel_size: int = 5
+    """Kernel size for blur (must be odd)."""
+    use_uniform_kernel: bool = False
+    """Whether to use uniform (all-ones) kernel for blurring. If False, uses Gaussian kernel."""
+    blur_sigma: float = 1.0
+    """Standard deviation for Gaussian blur. Only effective when use_uniform_kernel=False."""
+    terrain_visualization_mode: Literal["none", "original", "blurred"] = "none"
+    """Visualization mode: 'none' (no visualization), 'original' (show raw heightmap), 'blurred' (show blurred version)."""
+    max_visualization_points: int = 9_500_000
+    """Maximum number of points to visualize. Points will be sampled if total exceeds this limit."""
+    sampling_strategy: Literal["random", "sequential"] = "random"
+    """Sampling strategy when limiting points: 'random' (uniform distribution) or 'sequential' (consecutive points, may not cover full terrain)."""
+    vis_sphere_radius: float = 0.02
+    """Radius of visualization spheres."""
+    vis_original_color: tuple[float, float, float] = (0.0, 1.0, 0.0)
+    """RGB color for original height map (green by default)."""
+    vis_blurred_color: tuple[float, float, float] = (0.0, 0.5, 1.0)
+    """RGB color for blurred height map (cyan by default)."""
+    local_height_patch_size: tuple[float, float] = (1.6, 1.2)
+    """Size (length, width) of the local height patch in meters."""
+    local_height_patch_resolution: float = 0.1
+    """Sampling resolution of the local patch visualization."""
+    visualize_local_patches: bool = False
+    """Whether to visualize per-robot local height patches."""
+    vis_local_patch_sphere_radius: float = 0.01
+    """Marker radius for visualized patch samples."""
+    visualize_global_mask: bool = False
+    """Whether to visualize the persisted global height-scan mask."""
+    vis_global_mask_sphere_radius: float = 0.01
+    """Marker radius for masked-point visualization."""
+
+
+@configclass
 class BaseSceneCfg:
     # seed: int = 42
     max_episode_length_s: float = 20.0
@@ -45,10 +87,8 @@ class BaseSceneCfg:
     max_init_terrain_level: int = 5
     objects: RigidObjectCfg | RigidObjectCollectionCfg | None = None
     height_scanner: HeightScannerCfg = HeightScannerCfg()
+    terrain_heightmap: TerrainHeightMapCfg = TerrainHeightMapCfg()
     camera: CameraCfg = CameraCfg()
-    # 随机化初始episode计数以避免同步重置（待测试）
-    randomize_initial_episode_count: bool = False
-    initial_episode_count_range: tuple[float, float] = (0.0, 0.8)
 
 
 @configclass
@@ -70,8 +110,6 @@ class ObsScalesCfg:
     joint_vel: float = 1.0
     actions: float = 1.0
     height_scan: float = 1.0
-    latent_action: float = 1.0
-    prev_actions: float = 1.0
     image: float = 1.0
 
 
@@ -80,7 +118,6 @@ class NormalizationCfg:
     obs_scales: ObsScalesCfg = ObsScalesCfg()
     clip_observations: float = 100.0
     clip_actions: float = 100.0
-    height_scan_offset: float = 0.5
 
 
 @configclass
@@ -89,12 +126,13 @@ class CommandRangesCfg:
     lin_vel_y: tuple = (-0.5, 0.5)
     ang_vel_z: tuple = (-1.0, 1.0)
     heading: tuple = (-3.14, 3.14)
+    base_height: tuple = (0.3, 0.5)
+    ang_pitch: tuple = (-0.5, 0.5)
+    ang_roll: tuple = (-0.5, 0.5)
 
 
 @configclass
 class CommandsCfg:
-    command_tpye: Literal["velocity"] = "velocity"
-    command_dim: int = 3
     resampling_time_range: tuple = (10.0, 10.0)
     rel_standing_envs: float = 0.2
     rel_heading_envs: float = 1.0
@@ -102,7 +140,7 @@ class CommandsCfg:
     heading_control_stiffness: float = 0.5
     debug_vis: bool = True
     ranges: CommandRangesCfg = CommandRangesCfg()
-    controller_type: Literal["keyboard", "joystick"] | None = None
+    controller_type: Literal["keyboard", "joystick", "generator"] | None = None
     curriculum_flag: bool = False
     curriculum_x: tuple = (-0.3, 2.0)
     curriculum_y: tuple = (-0.5, 0.5)
@@ -122,62 +160,79 @@ class NoiseScalesCfg:
 class NoiseCfg:
     add_noise: bool = True
     noise_scales: NoiseScalesCfg = NoiseScalesCfg()
+    height_scan_blind_ratio: float = 0.0
+    """Proportion of environments forced into blind local height observations when height-map masking refreshes."""
 
 
 @configclass
 class EventCfg:
-    physics_material = EventTerm(
+    # startup
+    randomize_rigid_body_material = EventTerm(
         func=mdp.randomize_rigid_body_material,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=".*"),
             "static_friction_range": (0.6, 1.0),
             "dynamic_friction_range": (0.4, 0.8),
             "restitution_range": (0.0, 0.005),
             "num_buckets": 64,
+            "asset_cfg": SceneEntityCfg(name="robot", body_names=".*"),
+            "make_consistent": False,
         },
     )
-    add_base_mass = EventTerm(
+    randomize_rigid_body_mass = EventTerm(
         func=mdp.randomize_rigid_body_mass,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=MISSING),
+            "asset_cfg": SceneEntityCfg(name="robot", body_names=MISSING),
             "mass_distribution_params": (-5.0, 5.0),
             "operation": "add",
+            "distribution": "uniform",
+            "recompute_inertia": True,
         },
     )
-    base_com = EventTerm(
-        func=mdp.randomize_rigid_body_com,
-        mode="startup",
-        params={
-            "asset_cfg": SceneEntityCfg("robot", body_names=MISSING),
-            "com_range": {"x": (-0.05, 0.05), "y": (-0.05, 0.05), "z": (-0.01, 0.01)},
-        },
-    )
-    random_pd_gains = EventTerm(
+    randomize_actuator_gains = EventTerm(
         func=mdp.randomize_actuator_gains,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", joint_names=".*"),
+            "asset_cfg": SceneEntityCfg(name="robot", joint_names=".*"),
             "stiffness_distribution_params": (0.8, 1.2),
             "damping_distribution_params": (0.8, 1.2),
             "operation": "scale",
+            "distribution": "uniform",
         },
     )
-    randomize_joint_params = EventTerm(
+    randomize_joint_parameters = EventTerm(
         func=mdp.randomize_joint_parameters,
         mode="startup",
         params={
-            "asset_cfg": SceneEntityCfg("robot", joint_names=".*"),
+            "asset_cfg": SceneEntityCfg(name="robot", joint_names=".*"),
             "friction_distribution_params": (0.0, 1.0),
+            "armature_distribution_params": None,
+            "lower_limit_distribution_params": None,
+            "upper_limit_distribution_params": None,
             "operation": "scale",
+            "distribution": "uniform",
         },
     )
-    reset_base = EventTerm(
+    # reset
+    apply_external_force_torque = EventTerm(
+        func=mdp.apply_external_force_torque,
+        mode="reset",
+        params={
+            "force_range": (0.0, 0.0),
+            "torque_range": (-0.0, 0.0),
+            "asset_cfg": SceneEntityCfg("robot", body_names="base"),
+        },
+    )
+    reset_root_state_uniform = EventTerm(
         func=mdp.reset_root_state_uniform,
         mode="reset",
         params={
-            "pose_range": {"x": (-0.5, 0.5), "y": (-0.5, 0.5), "yaw": (-3.14, 3.14)},
+            "pose_range": {
+                "x": (-0.5, 0.5),
+                "y": (-0.5, 0.5),
+                "yaw": (-3.14, 3.14),
+            },
             "velocity_range": {
                 "x": (-0.5, 0.5),
                 "y": (-0.5, 0.5),
@@ -186,22 +241,32 @@ class EventCfg:
                 "pitch": (-0.5, 0.5),
                 "yaw": (-0.5, 0.5),
             },
+            "asset_cfg": SceneEntityCfg("robot"),
         },
     )
-    reset_robot_joints = EventTerm(
+    reset_joints_by_scale = EventTerm(
         func=mdp.reset_joints_by_scale,
         mode="reset",
         params={
             "position_range": (0.5, 1.5),
             "velocity_range": (0.0, 0.0),
+            "asset_cfg": SceneEntityCfg("robot"),
         },
     )
-    push_robot = EventTerm(
+    push_by_setting_velocity = EventTerm(
         func=mdp.push_by_setting_velocity,
         mode="interval",
         interval_range_s=(10.0, 15.0),
-        params={"velocity_range": {"x": (-1.0, 1.0), "y": (-1.0, 1.0)}},
+        params={
+            "velocity_range": {
+                "x": (-1.0, 1.0),
+                "y": (-1.0, 1.0),
+            },
+            "asset_cfg": SceneEntityCfg("robot"),
+        },
     )
+    add_joint_default_pos = None
+    randomize_rigid_body_com = None
 
 
 @configclass
@@ -219,6 +284,7 @@ class DomainRandCfg:
 @configclass
 class PhysxCfg:
     gpu_max_rigid_patch_count: int = 10 * 2**15
+    gpu_collision_stack_size: int = 2**26
 
 
 @configclass
@@ -240,6 +306,7 @@ class SceneCfg(InteractiveSceneCfg):
         super().__init__(num_envs=config.num_envs, env_spacing=config.env_spacing)
 
         self.terrain = TerrainImporterCfg(
+            class_type=HeightMapTerrainImporter,
             prim_path="/World/ground",
             terrain_type=config.terrain_type,
             terrain_generator=config.terrain_generator,
@@ -278,23 +345,23 @@ class SceneCfg(InteractiveSceneCfg):
             ),
         )
 
-        if config.height_scanner.enable_height_scan:
-            self.height_scanner = MyRayCasterCfg(
-                prim_path="{ENV_REGEX_NS}/Robot/" + config.height_scanner.prim_body_name,
-                offset=MyRayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 20.0)),
-                # attach_yaw_only=True,
-                ray_alignment="yaw",
-                pattern_cfg=patterns.GridPatternCfg(
-                    resolution=config.height_scanner.resolution,
-                    size=config.height_scanner.size,
-                    ordering=config.height_scanner.order,
-                ),
-                debug_vis=config.height_scanner.debug_vis,
-                mesh_prim_paths=["/World/ground"],
-                update_period=step_dt,
-                drift_range=config.height_scanner.drift_range,
-                ray_cast_drift_range=config.height_scanner.ray_cast_drift_range,
-            )
+        if config.height_scanner is not None:
+            if config.height_scanner.enable_height_scan:
+                self.height_scanner = MyRayCasterCfg(
+                    prim_path="{ENV_REGEX_NS}/Robot/" + config.height_scanner.prim_body_name,
+                    offset=MyRayCasterCfg.OffsetCfg(pos=(0.0, 0.0, 20.0)),
+                    attach_yaw_only=True,
+                    pattern_cfg=patterns.GridPatternCfg(
+                        resolution=config.height_scanner.resolution,
+                        size=config.height_scanner.size,
+                        ordering=config.height_scanner.order,
+                    ),
+                    debug_vis=config.height_scanner.debug_vis,
+                    mesh_prim_paths=["/World/ground"],
+                    update_period=step_dt,
+                    drift_range=config.height_scanner.drift_range,
+                    ray_cast_drift_range=config.height_scanner.ray_cast_drift_range,
+                )
 
         if hasattr(config, "camera") and config.camera is not None:
             self.camera = config.camera

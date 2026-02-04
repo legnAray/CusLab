@@ -11,7 +11,10 @@
 
 """This sub-module contains the functions that are specific to the locomotion environments."""
 
-from isaaclab.envs.mdp import *
+from isaaclab_tasks.manager_based.locomotion.velocity.mdp import *
 
-from .commands import *
+from CusLab.mdp.commands import *
+
+from .curriculum import *
+from .events import *
 from .rewards import *

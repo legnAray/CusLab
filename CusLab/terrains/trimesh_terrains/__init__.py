@@ -1,0 +1,1 @@
+from .random_width_pyramid_stairs_terrain import RandomWidthInvertMeshPyramidStairsTerrainCfg

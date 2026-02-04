@@ -19,6 +19,7 @@
 **/wandb/*
 
 **/datasets/
+!/CusLab/envs/g1/g1_bydmimic/datasets/
 
 # Environment variables
 .env

@@ -1,0 +1,1 @@
+from .fractal_perlin_terrain import HfFractalPerlinTerrainCfg

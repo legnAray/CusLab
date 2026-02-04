@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 from CusLab.envs.adapters.unified_vec_env import UnifiedVecEnv
 
 if TYPE_CHECKING:
-    from CusLab.envs.g1_base.g1_base_env_cfg import G1BaseEnvCfg, G1BaseEnvCusrlCfg
+    from CusLab.envs.b2 import B2BaseEnv, B2BaseEnvCusrlCfg
 
 
 class TaskRegistry:
@@ -17,9 +17,9 @@ class TaskRegistry:
         self,
         name: str,
         task_class: UnifiedVecEnv,
-        env_cfg: "G1BaseEnvCfg",
+        env_cfg: "B2BaseEnv",
         rslrl_cfg: None,
-        cusrl_cfg: "G1BaseEnvCusrlCfg",
+        cusrl_cfg: "B2BaseEnvCusrlCfg",
     ):
         self.task_classes[name] = task_class
         self.env_cfgs[name] = env_cfg
@@ -29,7 +29,7 @@ class TaskRegistry:
     def get_task_class(self, name: str) -> UnifiedVecEnv:
         return self.task_classes[name]
 
-    def get_cfgs(self, name) -> tuple["G1BaseEnvCfg", None, "G1BaseEnvCusrlCfg"]:
+    def get_cfgs(self, name) -> tuple["B2BaseEnv", None, "B2BaseEnvCusrlCfg"]:
         env_cfg = self.env_cfgs[name]
         rslrl_cfg = self.rslrl_cfgs[name]
         cusrl_cfg = self.cusrl_cfgs[name]

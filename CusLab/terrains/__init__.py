@@ -10,4 +10,7 @@
 # with modifications by Legged Lab Project (BSD-3-Clause license).
 
 
+from .hf_terrains import *
 from .terrain_generator_cfg import *
+from .trimesh_terrains import *
+from .utils import *

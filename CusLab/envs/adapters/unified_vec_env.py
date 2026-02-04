@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, Sequence, Tuple, TypeAlias, TypeVar
+from typing import Any, TypeAlias
 
 import numpy as np
 import torch
@@ -13,12 +13,12 @@ class UnifiedVecEnv(ABC):
         self.action_dim = action_dim
         self.device = torch.device(device)
         self.spec_config = kwargs
-        self.autoreset = self.spec_config.get("autoreset", False)
+        self.autoreset = self.spec_config.get("autoreset", True)
         self.max_episode_length = self.spec_config.get("max_episode_length", 1000)
-        self.timestep = self.spec_config.get("timestep", None)
+        self.timestep = self.spec_config.get("timestep", 0.02)
 
-        self._obs_buf: Optional[torch.Tensor] = None
-        self._state_buf: Optional[torch.Tensor] = None
+        self._obs_buf: torch.Tensor | None = None
+        self._state_buf: torch.Tensor | None = None
 
     @property
     @abstractmethod
@@ -43,63 +43,55 @@ class UnifiedVecEnv(ABC):
             print(f"--- Buffers initialized with obs_dim={self.observation_dim}, state_dim={self.state_dim} ---")
         return
 
-    @abstractmethod
-    def _reset_internal(self, env_ids: Optional[torch.Tensor]) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]:
-        raise NotImplementedError
-
-    @abstractmethod
-    def _step_internal(self, actions: torch.Tensor) -> Tuple[
-        torch.Tensor,
-        torch.Tensor,
-        torch.Tensor,
-        torch.Tensor,
-        torch.Tensor,
-        Dict[str, Any],
-    ]:
-        raise NotImplementedError
-
-    def reset(self, env_ids: Optional[torch.Tensor] = None) -> Tuple[torch.Tensor, torch.Tensor, Dict[str, Any]]:
+    def reset(self, env_ids: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
         self._init_buffers_if_needed()
         obs, state, info = self._reset_internal(env_ids)
 
         indices = slice(None) if env_ids is None else env_ids
 
-        if obs.shape[0] == self.num_envs:
-            self._obs_buf[:] = obs
-        else:
-            self._obs_buf[indices] = obs
+        self._obs_buf[indices] = obs
         if state is not None:
-            if state.shape[0] == self.num_envs:
-                self._state_buf[:] = state
-            else:
-                self._state_buf[indices] = state
+            self._state_buf[indices] = state
 
-        return self._obs_buf.clone(), self._state_buf.clone(), info
+        return self._obs_buf, self._state_buf, info
 
-    def step(self, actions: torch.Tensor) -> Tuple[
+    @abstractmethod
+    def _reset_internal(
+        self, env_ids: torch.Tensor | None, compute_obs: bool = True
+    ) -> tuple[torch.Tensor, torch.Tensor, dict[str, Any]]:
+        raise NotImplementedError
+
+    def step(self, actions: torch.Tensor) -> tuple[
         torch.Tensor,
         torch.Tensor,
         torch.Tensor,
         torch.Tensor,
         torch.Tensor,
-        Dict[str, Any],
+        dict[str, Any],
     ]:
         self._init_buffers_if_needed()
-        obs, state, rewards, terminated, truncated, info = self._step_internal(actions)
+        rewards, terminated, truncated, info = self._step_internal(actions)
         if self.autoreset:
             reset_env_ids = (terminated.squeeze(-1) | truncated.squeeze(-1)).nonzero(as_tuple=False).flatten()
             if len(reset_env_ids) > 0:
-                reset_obs, reset_state, reset_info = self._reset_internal(reset_env_ids)
-                obs[reset_env_ids] = reset_obs
-                state[reset_env_ids] = reset_state
+                _, _, reset_info = self._reset_internal(reset_env_ids, compute_obs=False)
                 info.update(reset_info)
 
+        obs, state = self._post_step()
         self._obs_buf[:] = obs
         self._state_buf[:] = state
         return obs, state, rewards, terminated, truncated, info
 
     @abstractmethod
-    def get_observations(self) -> Tuple[torch.Tensor, torch.Tensor]:
+    def _step_internal(self, actions: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, dict[str, Any]]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def _post_step(self) -> tuple[torch.Tensor, torch.Tensor]:
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_observations(self) -> tuple[torch.Tensor, torch.Tensor]:
         raise NotImplementedError
 
     @abstractmethod
